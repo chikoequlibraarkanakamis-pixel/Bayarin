@@ -1,0 +1,61 @@
+name: Build APK Bayarin
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: build-apk
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Buka bayarin-src.zip ke repo (sekali saja)
+        run: |
+          if [ -f bayarin-src.zip ]; then
+            unzip -oq bayarin-src.zip && rm bayarin-src.zip
+            git config user.name "github-actions"
+            git config user.email "github-actions@users.noreply.github.com"
+            git add -A
+            git commit -m "Ekstrak source Bayarin"
+            git push
+          fi
+      - name: Siapkan kunci tanda tangan
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          [ -n "$KEYSTORE_BASE64" ] || { echo "::error::Secret KEYSTORE_BASE64 belum diisi"; exit 1; }
+          [ -f app/build.gradle ] || { echo "::error::Source belum ada, unggah bayarin-src.zip"; exit 1; }
+          echo "$KEYSTORE_BASE64" | base64 -d > app/bayarin.jks
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: gradle assembleRelease --no-daemon --stacktrace
+      - name: Beri nama APK
+        run: |
+          VER=$(grep -oP "versionName '\K[^']+" app/build.gradle)
+          echo "VER=$VER" >> "$GITHUB_ENV"
+          cp app/build/outputs/apk/release/*.apk "Bayarin-$VER.apk"
+      - name: Rilis APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VER }}-build${{ github.run_number }}
+          name: Bayarin ${{ env.VER }} (build ${{ github.run_number }})
+          target_commitish: main
+          files: Bayarin-${{ env.VER }}.apk
+      - name: Sisakan 3 rilis terbaru
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list --limit 100 --json tagName --jq '.[3:][].tagName' \
+            | xargs -r -I{} gh release delete {} --cleanup-tag -y
