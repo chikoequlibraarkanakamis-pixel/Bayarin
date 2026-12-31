@@ -60,7 +60,7 @@ object Updater {
     private fun valid(c: Context, f: File) =
         f.exists() && c.packageManager.getPackageArchiveInfo(f.path, 0)?.packageName == c.packageName
 
-    fun download(c: Context, id: Int, progress: (Int) -> Unit): Boolean {
+    fun download(c: Context, id: Int, progress: (Int, Long, Long) -> Unit): Boolean {
         if (apkUrl.isEmpty()) return false
         val out = file(c)
         if (valid(c, out)) return true
@@ -82,7 +82,7 @@ object Updater {
                         output.write(buf, 0, n)
                         done += n
                         val pct = if (total > 0) (done * 100 / total).toInt() else 0
-                        if (pct != last) { last = pct; progress(pct) }
+                        if (pct != last) { last = pct; progress(pct, done, total.toLong()) }
                     }
                 }
             }

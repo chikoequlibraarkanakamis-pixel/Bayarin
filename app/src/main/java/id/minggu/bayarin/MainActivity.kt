@@ -317,8 +317,8 @@ class MainActivity : AppCompatActivity() {
             val j = ++Updater.job
             kotlin.concurrent.thread {
                 val ok = runCatching {
-                    Updater.download(applicationContext, j) { p ->
-                        runOnUiThread { web.evaluateJavascript("window.updProg&&updProg($p)", null) }
+                    Updater.download(applicationContext, j) { p, done, total ->
+                        runOnUiThread { web.evaluateJavascript("window.updProg&&updProg($p,$done,$total)", null) }
                     }
                 }.getOrDefault(false)
                 if (j == Updater.job) reply(id, ok, null)
